@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Canister — Rangefinder Film Camera</title>
+<meta name="claude:search" content="Canister is a phone camera app that behaves like a 35mm rangefinder film camera. You load a canister of film, shoot a limited roll with a live film-look viewfinder, then wait for the roll to develop before seeing the photos. It has a dark camera-body look with brass accents, seven film stocks, a gallery of rolls, and film-border and contact-sheet export. Similar to disposable and film camera apps.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Canister">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#0a0a0b; --panel:#141416; --panel2:#1b1b1e; --line:#2b2b30; --text:#efeae0; --mute:#8d8a82;
+  --brass:#c9a24a; --amber:#ff8a1f; --danger:#e0584a;
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden;
+  font-family:ui-sans-serif,-apple-system,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
+  -webkit-user-select:none;user-select:none;overscroll-behavior:none;touch-action:manipulation}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;height:100dvh}
+
+/* top plate */
+#top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(var(--sat) + 8px) 14px 8px;min-height:54px}
+.icon{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line)}
+.icon svg{width:22px;height:22px;stroke:var(--text);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.icon:active{background:var(--panel2)}
+#rollChip{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;height:42px;border-radius:14px;
+  background:linear-gradient(#17171a,#101012);border:1px solid var(--line);padding:0 14px;min-width:0}
+#chipName{font-weight:700;letter-spacing:.14em;font-size:12px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chipCount{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;color:var(--amber);letter-spacing:.08em;text-shadow:0 0 8px rgba(255,138,31,.45)}
+
+/* viewfinder */
+#viewfinder{flex:1;min-height:0;display:grid;place-items:center;position:relative;padding:0 10px}
+#vfWrap{position:relative;background:#000;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #26262b,0 18px 40px rgba(0,0,0,.6);touch-action:none}
+#vf{position:absolute;inset:0;width:100%;height:100%;display:block}
+#frameLines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#frameLines *{vector-effect:non-scaling-stroke}
+#evBar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:flex-end;gap:7px;padding:7px 12px;border-radius:12px;
+  background:rgba(0,0,0,.55);backdrop-filter:blur(6px);opacity:0;transition:opacity .25s;pointer-events:none}
+#evBar.show{opacity:1}
+#evBar i{display:block;width:2px;height:8px;background:#777;border-radius:1px}
+#evBar i.m{height:14px;background:#bbb}
+#evBar i.on{background:var(--amber);box-shadow:0 0 6px var(--amber)}
+#evBar b{font:600 11px ui-monospace,Menlo,monospace;color:var(--amber);margin-left:6px;align-self:center}
+#blink{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+#blink.go{animation:blink .16s ease-out}
+@keyframes blink{0%{opacity:1}100%{opacity:0}}
+#vfMsg{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:26px;
+  font-size:14px;line-height:1.45;color:#cfc9bb;background:rgba(8,8,9,.82)}
+#vfMsg.show{display:flex}
+#vfMsg button{padding:10px 18px;border-radius:12px;background:var(--brass);color:#1a1405;font-weight:700}
+#blindShade{position:absolute;inset:0;background:#050505;display:none;align-items:center;justify-content:center;color:#3a3a40;font:600 11px ui-monospace,Menlo,monospace;letter-spacing:.3em}
+#blindShade.show{display:flex}
+
+/* deck */
+#deck{padding:6px 16px calc(var(--sab) + 14px);background:linear-gradient(#0a0a0b,#101012)}
+#row1{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.chip{height:34px;padding:0 13px;border-radius:17px;border:1px solid var(--line);background:var(--panel);font:600 12px ui-monospace,Menlo,monospace;letter-spacing:.06em;color:var(--mute)}
+.chip.on{color:#1a1405;background:var(--brass);border-color:var(--brass)}
+#evRead{margin-left:auto;font:600 12px ui-monospace,Menlo,monospace;color:var(--mute);height:34px;padding:0 10px;border-radius:17px;border:1px solid var(--line);background:var(--panel)}
+#evRead.on{color:var(--amber)}
+#row2{display:flex;align-items:center;justify-content:space-between}
+.side{width:76px;height:76px;border-radius:20px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;position:relative;overflow:hidden}
+.side:active{background:var(--panel2)}
+#btnFilm .canister{height:62px;width:auto;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
+#btnFilm .empty{font:700 10px ui-monospace,Menlo,monospace;letter-spacing:.12em;color:var(--brass);text-align:center;line-height:1.5}
+#btnLast img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#btnLast .ph{font:700 10px ui-monospace,Menlo,monospace;letter-spacing:.12em;color:var(--mute);text-align:center;line-height:1.5}
+#btnLast .badge{position:absolute;right:6px;bottom:6px;min-width:20px;height:20px;border-radius:10px;background:rgba(0,0,0,.7);font:700 11px ui-monospace,monospace;display:grid;place-items:center;padding:0 5px}
+#shutterWrap{position:relative;width:96px;height:96px;display:grid;place-items:center}
+#shutter{width:92px;height:92px;border-radius:50%;position:relative;
+  background:conic-gradient(from 20deg,#f2f3f5,#8d9096,#e9eaee,#767a80,#f2f3f5,#8d9096,#e9eaee,#767a80,#f2f3f5);
+  box-shadow:0 0 0 3px #0d0d0f,0 10px 22px rgba(0,0,0,.7);transition:transform .08s}
+#shutter::before{content:"";position:absolute;inset:6px;border-radius:50%;
+  background:repeating-conic-gradient(from 0deg,#222 0 3deg,#555 3deg 6deg);box-shadow:inset 0 0 0 1px #000}
+#shutter::after{content:"";position:absolute;inset:15px;border-radius:50%;
+  background:radial-gradient(circle at 38% 32%,#f7f7f9,#b9bcc2 45%,#6f7379 100%);box-shadow:inset 0 -3px 6px rgba(0,0,0,.35),0 2px 4px rgba(0,0,0,.5)}
+#shutter:active,#shutter.down{transform:scale(.95)}
+#shutter[disabled]{filter:grayscale(1) brightness(.6)}
+#btnWind{position:absolute;right:-8px;top:-10px;width:38px;height:38px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:none;place-items:center}
+#btnWind.show{display:grid}
+#btnWind svg{width:20px;height:20px;stroke:var(--mute);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s}
+#btnWind.need{border-color:var(--amber);animation:pulse 1s infinite}
+#btnWind.need svg{stroke:var(--amber)}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(255,138,31,.15)}}
+
+/* sheets */
+.sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;visibility:hidden;pointer-events:none}
+.sheet.open{visibility:visible;pointer-events:auto}
+.sheet .back{position:absolute;inset:0;background:rgba(0,0,0,.6);opacity:0;transition:opacity .25s}
+.sheet.open .back{opacity:1}
+.sheet .panel{position:relative;width:100%;max-height:92dvh;background:var(--panel);border-top-left-radius:26px;border-top-right-radius:26px;
+  border-top:1px solid var(--line);transform:translateY(100%);transition:transform .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;
+  padding-bottom:calc(var(--sab) + 12px)}
+.sheet.open .panel{transform:none}
+.sheet.full .panel{height:92dvh}
+.grab{width:42px;height:4px;border-radius:2px;background:#3a3a40;margin:9px auto 4px}
+.sh-head{display:flex;align-items:center;justify-content:space-between;padding:8px 18px 10px}
+.sh-head h2{margin:0;font-size:17px;letter-spacing:.02em}
+.sh-head .x{width:36px;height:36px;border-radius:12px;background:var(--panel2);display:grid;place-items:center;font-size:20px;line-height:1}
+.scroll{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 18px 8px;flex:1;min-height:0;-webkit-user-select:text;user-select:text}
+
+/* film sheet */
+#canRow{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x proximity;padding:6px 18px 14px;margin:0 -18px}
+#canRow::-webkit-scrollbar{display:none}
+.canCard{flex:0 0 auto;scroll-snap-align:center;width:96px;padding:10px 6px 8px;border-radius:18px;border:1.5px solid transparent;background:var(--panel2);text-align:center}
+.canCard .canister{height:100px;width:auto}
+.canCard small{display:block;margin-top:6px;font:600 10px ui-monospace,Menlo,monospace;letter-spacing:.08em;color:var(--mute)}
+.canCard.sel{border-color:var(--brass);background:#1d1a12}
+.canCard.sel small{color:var(--brass)}
+#stockInfo h3{margin:4px 0 4px;font-size:20px}
+#stockInfo p{margin:0 0 10px;color:#bdb8ac;font-size:14px;line-height:1.5}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.tags span{font-size:11px;padding:4px 9px;border-radius:10px;background:var(--panel2);color:var(--mute);border:1px solid var(--line)}
+#lookPrev{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+#lookPrev figure{margin:0;position:relative;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:3/2}
+#lookPrev canvas{width:100%;height:100%;display:block}
+#lookPrev figcaption{position:absolute;left:8px;bottom:6px;font:700 9px ui-monospace,monospace;letter-spacing:.14em;color:#fff;text-shadow:0 1px 3px #000}
+.lbl{font:700 10px ui-monospace,Menlo,monospace;letter-spacing:.18em;color:var(--mute);margin:14px 0 8px;text-transform:uppercase}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;min-width:58px;padding:11px 8px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font:600 13px ui-monospace,Menlo,monospace;color:var(--mute)}
+.seg button.on{background:var(--brass);color:#1a1405;border-color:var(--brass)}
+.cta{display:block;width:100%;padding:16px;border-radius:16px;background:var(--brass);color:#1a1405;font-weight:800;letter-spacing:.04em;font-size:16px;margin-top:16px}
+.cta.alt{background:var(--panel2);color:var(--text);border:1px solid var(--line);margin-top:10px;font-weight:600;font-size:14px}
+.note{font-size:12px;color:var(--mute);line-height:1.5;margin-top:10px}
+.banner{padding:12px 14px;border-radius:14px;background:#221c0e;border:1px solid #4a3c18;font-size:13px;line-height:1.45;margin-bottom:10px;color:#e8d9ae}
+
+/* rolls */
+.rollRow{display:flex;gap:14px;align-items:center;padding:12px;border-radius:18px;background:var(--panel2);margin-bottom:10px;border:1px solid var(--line);width:100%;text-align:left}
+.rollRow .canister{height:64px;width:auto;flex:0 0 auto}
+.rollRow .meta{flex:1;min-width:0}
+.rollRow .t{font-weight:700;font-size:15px}
+.rollRow .s{font-size:12px;color:var(--mute);margin-top:3px}
+.rollRow .st{font:700 10px ui-monospace,monospace;letter-spacing:.1em;padding:3px 8px;border-radius:8px;display:inline-block;margin-top:6px}
+.st.shoot{background:#28210f;color:var(--brass)}
+.st.dev{background:#2a1a1a;color:#ff8f7a}
+.st.done{background:#12261a;color:#7fd39a}
+.rollRow .del{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--mute);font-size:18px;flex:0 0 auto}
+.empty-state{text-align:center;color:var(--mute);padding:40px 20px;line-height:1.6;font-size:14px}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#grid button{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#000}
+#grid img{width:100%;height:100%;object-fit:cover;display:block}
+#grid .n{position:absolute;left:6px;bottom:4px;font:700 10px ui-monospace,monospace;color:#fff;text-shadow:0 1px 3px #000}
+.reveal img{animation:reveal 2.2s ease-out both;animation-delay:calc(var(--i) * 70ms)}
+@keyframes reveal{0%{filter:brightness(0) blur(10px) sepia(1)}40%{filter:brightness(.35) blur(6px) sepia(1)}100%{filter:none}}
+
+/* viewer */
+#viewer{position:fixed;inset:0;z-index:40;background:#000;display:none;flex-direction:column}
+#viewer.open{display:flex}
+#vTrack{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+#vTrack::-webkit-scrollbar{display:none}
+#vTrack .slide{flex:0 0 100%;scroll-snap-align:center;display:grid;place-items:center;padding:4px}
+#vTrack img{max-width:100%;max-height:100%;object-fit:contain;border-radius:3px}
+#vTop,#vBot{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:linear-gradient(rgba(0,0,0,.65),transparent)}
+#vTop{top:0;padding-top:calc(var(--sat) + 10px)}
+#vBot{bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.75));padding-bottom:calc(var(--sab) + 14px);gap:8px}
+#vBot button{flex:1;padding:12px 6px;border-radius:14px;background:rgba(40,40,44,.85);font-weight:600;font-size:13px}
+#vBot button.del{color:#ff8f7a;flex:0 0 auto;padding:12px 16px}
+#vCount{font:600 13px ui-monospace,monospace;color:#ddd}
+
+/* misc */
+#toast{position:fixed;left:50%;top:calc(var(--sat) + 70px);transform:translate(-50%,-14px);background:rgba(30,30,34,.96);border:1px solid var(--line);padding:11px 16px;border-radius:14px;
+  font-size:13px;opacity:0;pointer-events:none;transition:all .25s;z-index:80;max-width:88vw;text-align:center;line-height:1.4}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.row{display:flex;align-items:center;justify-content:space-between;padding:14px 2px;border-bottom:1px solid var(--line);gap:12px}
+.row .l b{display:block;font-size:15px;font-weight:600}
+.row .l span{font-size:12px;color:var(--mute);line-height:1.4;display:block;margin-top:2px}
+.sw{flex:0 0 auto;width:50px;height:30px;border-radius:15px;background:#2c2c31;position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#ddd;transition:transform .2s}
+.sw.on{background:var(--brass)}
+.sw.on::after{transform:translateX(20px);background:#1a1405}
+.row .seg{flex:0 0 auto}
+.row .seg button{min-width:0;flex:0 0 auto;padding:8px 11px;font-size:12px}
+#dlg{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.65);padding:30px}
+#dlg.open{display:flex}
+#dlg .box{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px;max-width:340px;width:100%}
+#dlg h3{margin:0 0 8px;font-size:18px}
+#dlg p{margin:0 0 18px;font-size:14px;line-height:1.5;color:#bdb8ac}
+#dlg .btns{display:flex;gap:10px}
+#dlg .btns button{flex:1;padding:13px;border-radius:14px;font-weight:700;background:var(--panel2);border:1px solid var(--line)}
+#dlg .btns button.ok{background:var(--brass);color:#1a1405;border-color:var(--brass)}
+#dlg .btns button.bad{background:var(--danger);color:#fff;border-color:var(--danger)}
+#hidden{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-height:700px){.side{width:64px;height:64px}#btnFilm .canister{height:50px}#shutter{width:80px;height:80px}#shutterWrap{width:84px;height:84px}}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <button class="icon" id="btnRolls" aria-label="Rolls"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="12" r="2.2"/><path d="M13.5 9.5h4M13.5 12h4M13.5 14.5h3"/></svg></button>
+    <button id="rollChip" aria-label="Film"><span id="chipName">Load film</span><span id="chipCount"></span></button>
+    <button class="icon" id="btnSettings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+
+  <main id="viewfinder">
+    <div id="vfWrap">
+      <canvas id="vf"></canvas>
+      <div id="blindShade">BLIND</div>
+      <svg id="frameLines" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <g fill="none" stroke="rgba(255,255,255,.78)" stroke-width="1.4" stroke-linecap="square">
+          <path d="M8 16V8H16M92 16V8H84M8 84V92H16M92 84V92H84"/>
+        </g>
+        <g fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1">
+          <rect x="47" y="47" width="6" height="6" rx=".4"/>
+        </g>
+      </svg>
+      <div id="evBar"></div>
+      <div id="blink"></div>
+      <div id="vfMsg"><div id="vfMsgText"></div><button id="vfMsgBtn">Start camera</button></div>
+    </div>
+  </main>
+
+  <section id="deck">
+    <div id="row1">
+      <button class="chip on" data-focal="24">24</button>
+      <button class="chip" data-focal="35">35</button>
+      <button class="chip" data-focal="50">50</button>
+      <button class="chip" id="btnFlip" aria-label="Flip camera">FLIP</button>
+      <button id="evRead">EV 0.0</button>
+    </div>
+    <div id="row2">
+      <button class="side" id="btnFilm" aria-label="Load film"></button>
+      <div id="shutterWrap">
+        <button id="shutter" aria-label="Shutter"></button>
+        <button id="btnWind" aria-label="Wind on"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></button>
+      </div>
+      <button class="side" id="btnLast" aria-label="Last photo"></button>
+    </div>
+  </section>
+</div>
+
+<!-- Film sheet -->
+<div class="sheet" id="sheetFilm">
+  <div class="back" data-close></div>
+  <div class="panel">
+    <div class="grab"></div>
+    <div class="sh-head"><h2>Load a roll</h2><button class="x" data-close aria-label="Close">×</button></div>
+    <div class="scroll">
+      <div id="filmBanner"></div>
+      <div id="canRow"></div>
+      <div id="stockInfo"></div>
+      <div id="lookPrev"></div>
+      <div class="lbl">Frames on the roll</div>
+      <div class="seg" id="segFrames"></div>
+      <div class="lbl">Develops in</div>
+      <div class="seg" id="segDelay"></div>
+      <div class="note">Photos are locked away until the roll has developed — no peeking, no deleting, no retakes. Pick “Instant” if you want them straight away.</div>
+      <button class="cta" id="btnLoad">LOAD ROLL</button>
+      <button class="cta alt" id="btnRewind" style="display:none">REWIND &amp; DEVELOP CURRENT ROLL</button>
+    </div>
+  </div>
+</div>
+
+<!-- Rolls sheet -->
+<div class="sheet full" id="sheetRolls">
+  <div class="back" data-close></div>
+  <div class="panel">
+    <div class="grab"></div>
+    <div class="sh-head"><h2 id="rollsTitle">Your rolls</h2><button class="x" data-close aria-label="Close">×</button></div>
+    <div class="scroll" id="rollsBody"></div>
+  </div>
+</div>
+
+<!-- Settings sheet -->
+<div class="sheet" id="sheetSettings">
+  <div class="back" data-close></div>
+  <div class="panel">
+    <div class="grab"></div>
+    <div class="sh-head"><h2>Settings</h2><button class="x" data-close aria-label="Close">×</button></div>
+    <div class="scroll" id="setBody"></div>
+  </div>
+</div>
+
+<!-- Viewer -->
+<div id="viewer">
+  <div id="vTop"><button class="icon" id="vClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span id="vCount"></span><span style="width:42px"></span></div>
+  <div id="vTrack"></div>
+  <div id="vBot"><button id="vSave">Save / Share</button><button id="vBorder">Film border</button><button class="del" id="vDel">Delete</button></div>
+</div>
+
+<div id="toast"></div>
+<div id="dlg"><div class="box"><h3 id="dlgT"></h3><p id="dlgP"></p><div class="btns"><button id="dlgNo">Cancel</button><button id="dlgYes" class="ok">OK</button></div></div></div>
+<video id="hidden" playsinline muted autoplay></video>
+<input id="fileIn" type="file" accept="image/*" capture="environment" style="display:none">
+
+<script>
+/* CANISTER — film stocks (original names; "rangefinder" look research-based, not affiliated with any camera maker) */
+const STOCKS = [
+  {
+    id: 'r100', name: 'Range', sub: 'Chrome', iso: 100,
+    blurb: 'The flagship. Deep, rich contrast with detail held in the blacks, slightly muted greens, a hint of cool in the shadows. The "rangefinder" default.',
+    tags: ['Rich contrast', 'Muted greens', 'Fine grain'],
+    expBias: 0.0,
+    p: { contrast: 6.4, pivot: 0.50, fade: 0.010, shoulder: 0.40, sat: 0.97, warm: 0.0, tint: 0.0,
+         grain: 0.032, grainSize: 1.4, colorGrain: 0.25, vig: 0.24, glow: 0.0, sharp: 0.60, clarity: 0.24,
+         split: 1.0, mono: 0, monoMix: [0.30, 0.59, 0.11], shadowTone: [-0.010, 0.004, 0.014], highTone: [0.012, 0.008, 0.0] },
+    mat: [[1.06, -0.04, -0.02], [0.06, 0.90, 0.04], [-0.02, -0.04, 1.06]],
+    art: { body: '#8d8f94', label: '#17171a', accent: '#c9a24a', text: '#efe6d0', band: '#c9a24a' }
+  },
+  {
+    id: 's200', name: 'Summi', sub: 'Warm', iso: 200,
+    blurb: 'Soft, golden and generous with skin. Gently lifted shadows, a faint glow around highlights, warm afternoon light in everything.',
+    tags: ['Warm skin', 'Soft glow', 'Lifted shadows'],
+    expBias: 0.10,
+    p: { contrast: 4.6, pivot: 0.46, fade: 0.030, shoulder: 0.55, sat: 1.05, warm: 0.060, tint: -0.006,
+         grain: 0.045, grainSize: 1.6, colorGrain: 0.35, vig: 0.17, glow: 0.12, sharp: 0.30, clarity: 0.06,
+         split: 1.0, mono: 0, monoMix: [0.30, 0.59, 0.11], shadowTone: [0.020, 0.008, 0.0], highTone: [0.020, 0.012, -0.010] },
+    mat: [[1.05, -0.03, -0.02], [0.02, 0.98, 0.0], [0.0, -0.04, 1.04]],
+    art: { body: '#a58a62', label: '#e8b45c', accent: '#b5522e', text: '#2b1a08', band: '#b5522e' }
+  },
+  {
+    id: 'm400', name: 'Mono', sub: 'Silver', iso: 400,
+    blurb: 'High-contrast black and white with a touch of yellow-filter drama. Crisp edges, inky blacks, a visible, honest grain.',
+    tags: ['B&W', 'Punchy', 'Visible grain'],
+    expBias: 0.0,
+    p: { contrast: 7.0, pivot: 0.53, fade: 0.014, shoulder: 0.40, sat: 1.0, warm: 0.0, tint: 0.0,
+         grain: 0.080, grainSize: 1.8, colorGrain: 0.0, vig: 0.30, glow: 0.04, sharp: 0.85, clarity: 0.32,
+         split: 1.0, mono: 1, monoMix: [0.40, 0.50, 0.10], shadowTone: [0.0, 0.0, 0.004], highTone: [0.006, 0.004, 0.0] },
+    mat: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    art: { body: '#b9bbbf', label: '#f0efeb', accent: '#111111', text: '#111111', band: '#111111' }
+  },
+  {
+    id: 'c250', name: 'Cine', sub: 'Classic', iso: 250,
+    blurb: 'Washed blacks, soft saturation, warm highlights over teal shadows. A quiet, cinematic mood that makes ordinary streets look like a still from a film.',
+    tags: ['Cinematic', 'Teal & amber', 'Soft colour'],
+    expBias: 0.0,
+    p: { contrast: 6.6, pivot: 0.52, fade: 0.050, shoulder: 0.32, sat: 0.82, warm: 0.050, tint: 0.0,
+         grain: 0.050, grainSize: 1.7, colorGrain: 0.30, vig: 0.25, glow: 0.07, sharp: 0.35, clarity: 0.10,
+         split: 1.0, mono: 0, monoMix: [0.30, 0.59, 0.11], shadowTone: [-0.010, 0.020, 0.030], highTone: [0.032, 0.016, -0.020] },
+    mat: [[1.02, -0.01, -0.01], [-0.02, 1.0, 0.02], [-0.02, 0.0, 1.02]],
+    art: { body: '#7c8c8a', label: '#1f5b5e', accent: '#e8864a', text: '#f6e8cf', band: '#e8864a' }
+  },
+  {
+    id: 'e160', name: 'Eternal', sub: 'Magenta', iso: 160,
+    blurb: 'Bold saturation with a magenta bias and strong contrast. Reds sing, skies go deep, and everything feels a little more modern and graphic.',
+    tags: ['Bold colour', 'Magenta tint', 'High contrast'],
+    expBias: 0.0,
+    p: { contrast: 7.2, pivot: 0.50, fade: 0.008, shoulder: 0.25, sat: 1.26, warm: 0.020, tint: 0.045,
+         grain: 0.040, grainSize: 1.5, colorGrain: 0.30, vig: 0.27, glow: 0.0, sharp: 0.60, clarity: 0.20,
+         split: 1.0, mono: 0, monoMix: [0.30, 0.59, 0.11], shadowTone: [0.008, -0.004, 0.016], highTone: [0.012, -0.004, 0.004] },
+    mat: [[1.10, -0.06, -0.04], [-0.05, 1.08, -0.03], [-0.04, -0.06, 1.10]],
+    art: { body: '#8e7d92', label: '#a3235f', accent: '#2f0f35', text: '#ffe3ef', band: '#2f0f35' }
+  },
+  {
+    id: 'v100', name: 'Silver', sub: 'Cool', iso: 100,
+    blurb: 'Steely, restrained and modern. Lights are clean, shadows are slightly brightened, colour is calm and a touch cold.',
+    tags: ['Cool', 'Restrained', 'Clean'],
+    expBias: 0.0,
+    p: { contrast: 4.9, pivot: 0.50, fade: 0.035, shoulder: 0.45, sat: 0.88, warm: -0.045, tint: 0.0,
+         grain: 0.028, grainSize: 1.3, colorGrain: 0.20, vig: 0.15, glow: 0.0, sharp: 0.45, clarity: 0.10,
+         split: 1.0, mono: 0, monoMix: [0.30, 0.59, 0.11], shadowTone: [0.0, 0.006, 0.018], highTone: [-0.004, 0.0, 0.006] },
+    mat: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+    art: { body: '#a4b4c0', label: '#8fa7b8', accent: '#eef4f8', text: '#13222c', band: '#eef4f8' }
+  },
+  {
+    id: 'n800', name: 'Noct', sub: 'Night', iso: 800,
+    blurb: 'Pushed for low light. Heavy grain, halation bleeding around every lamp and neon sign, shadows that glow instead of going black.',
+    tags: ['Low light', 'Halation', 'Heavy grain'],
+    expBias: 0.35,
+    p: { contrast: 5.8, pivot: 0.42, fade: 0.020, shoulder: 0.55, sat: 1.02, warm: 0.030, tint: 0.010,
+         grain: 0.130, grainSize: 2.1, colorGrain: 0.45, vig: 0.32, glow: 0.38, sharp: 0.30, clarity: 0.10,
+         split: 1.0, mono: 0, monoMix: [0.30, 0.59, 0.11], shadowTone: [-0.005, 0.012, 0.024], highTone: [0.020, 0.008, -0.008] },
+    mat: [[1.04, -0.02, -0.02], [0.0, 1.0, 0.0], [-0.02, -0.02, 1.04]],
+    art: { body: '#4a5470', label: '#0f1932', accent: '#ffb347', text: '#ffd89a', band: '#ffb347' }
+  }
+];
+const STOCK_BY_ID = Object.fromEntries(STOCKS.map(s => [s.id, s]));
+
+/* Canister artwork: a 35mm cassette drawn as SVG. Unique gradient ids per call. */
+let _canN = 0;
+function canisterSVG(s, opts = {}) {
+  const k = 'c' + (++_canN);
+  const a = s.art;
+  const frames = opts.frames || 36;
+  return `<svg class="canister" viewBox="0 0 112 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="${k}m" x1="0" x2="1"><stop offset="0" stop-color="#5d5f64"/><stop offset=".25" stop-color="#e4e6ea"/><stop offset=".55" stop-color="#b6b9be"/><stop offset="1" stop-color="#55575c"/></linearGradient>
+    <linearGradient id="${k}b" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".22" stop-color="#fff" stop-opacity=".16"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></linearGradient>
+    <linearGradient id="${k}f" x1="0" x2="1"><stop offset="0" stop-color="#2a1d14"/><stop offset="1" stop-color="#47301f"/></linearGradient>
+  </defs>
+  <!-- film leader -->
+  <path d="M84 112 L106 115 L106 131 L84 134 Z" fill="url(#${k}f)"/>
+  <g fill="#0b0b0b" opacity=".85"><rect x="89" y="118" width="3" height="4" rx=".6"/><rect x="95" y="118.5" width="3" height="4" rx=".6"/><rect x="101" y="119" width="3" height="4" rx=".6"/><rect x="89" y="126" width="3" height="4" rx=".6"/><rect x="95" y="126" width="3" height="4" rx=".6"/><rect x="101" y="126.5" width="3" height="4" rx=".6"/></g>
+  <!-- spool stems -->
+  <rect x="48" y="3" width="16" height="12" rx="3" fill="url(#${k}m)"/>
+  <rect x="52" y="1" width="8" height="4" rx="1.5" fill="#dfe1e5"/>
+  <rect x="48" y="146" width="16" height="9" rx="3" fill="url(#${k}m)"/>
+  <!-- body -->
+  <rect x="14" y="26" width="84" height="108" fill="${a.body}"/>
+  <rect x="14" y="26" width="84" height="108" fill="url(#${k}b)"/>
+  <!-- label -->
+  <rect x="14" y="42" width="84" height="76" fill="${a.label}"/>
+  <rect x="14" y="42" width="84" height="5" fill="${a.band}"/>
+  <rect x="14" y="113" width="84" height="5" fill="${a.band}"/>
+  <text x="56" y="62" text-anchor="middle" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-weight="800" font-size="13" letter-spacing="1.2" fill="${a.text}">${s.name.toUpperCase()}</text>
+  <text x="56" y="90" text-anchor="middle" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-weight="800" font-size="27" fill="${a.text}">${s.iso}</text>
+  <text x="56" y="102" text-anchor="middle" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-weight="600" font-size="7.5" letter-spacing="1.6" fill="${a.text}" opacity=".85">${s.sub.toUpperCase()}</text>
+  <text x="56" y="110" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="5" letter-spacing="1" fill="${a.text}" opacity=".6">35mm · ${frames} EXP</text>
+  <rect x="14" y="42" width="84" height="76" fill="url(#${k}b)"/>
+  <!-- end caps -->
+  <rect x="8" y="14" width="96" height="14" rx="6" fill="url(#${k}m)"/>
+  <rect x="8" y="132" width="96" height="14" rx="6" fill="url(#${k}m)"/>
+  <rect x="8" y="14" width="96" height="3" rx="1.5" fill="#fff" opacity=".35"/>
+</svg>`;
+}
+
+</script>
+<script>
+/* CANISTER — WebGL film renderer. One shader does the "rangefinder" look:
+   micro-contrast + clarity, filmic S-curve with highlight shoulder, black lift,
+   per-stock colour matrix, warmth/tint, split toning, halation glow,
+   lens vignette and luminance-weighted grain. Used for the live viewfinder
+   and, with the same code, for the final capture. */
+const VERT = `
+attribute vec2 aPos; varying vec2 vUv;
+void main(){ vUv = vec2(aPos.x*0.5+0.5, 1.0-(aPos.y*0.5+0.5)); gl_Position = vec4(aPos,0.0,1.0); }`;
+
+const FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uTex;
+uniform vec4  uCrop;      // x0,y0,w,h in source uv
+uniform float uMirror;
+uniform vec2  uOut;       // output size px
+uniform float uExp;       // stops
+uniform float uSeed;
+uniform float uLook;      // 1 = film look, 0 = plain
+uniform float uContrast, uPivot, uFade, uShoulder, uSat, uWarm, uTint;
+uniform float uGrain, uGrainSize, uColorGrain, uVig, uGlow, uSharp, uClarity, uSplit, uMono;
+uniform vec3  uMonoMix, uShadowTone, uHighTone;
+uniform mat3  uMat;
+
+vec3 samp(vec2 uv){
+  vec2 p = vec2(mix(uv.x, 1.0-uv.x, uMirror), uv.y);
+  return texture2D(uTex, uCrop.xy + p*uCrop.zw).rgb;
+}
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+float sig(float x, float k){ return 1.0/(1.0+exp(-k*x)); }
+float tone(float x){
+  float lo = sig(-uPivot, uContrast), hi = sig(1.0-uPivot, uContrast);
+  float y = (sig(x-uPivot, uContrast)-lo)/(hi-lo);
+  float t = clamp((y-0.68)/0.32, 0.0, 1.0);
+  float sh = 0.68 + 0.32*(1.0-exp(-3.0*t))/(1.0-exp(-3.0));
+  y = mix(y, sh, uShoulder*step(0.68, y));
+  return clamp(y, 0.0, 1.0);
+}
+
+void main(){
+  vec2 uv = vUv;
+  float rs = max(0.8, max(uOut.x, uOut.y)/1400.0);
+  vec2 px = rs/uOut;
+  vec3 c = samp(uv);
+
+  if (uLook > 0.5) {
+    // micro-contrast (fine unsharp) + clarity (wide local contrast)
+    vec3 b = (samp(uv+vec2(px.x,0.0)) + samp(uv-vec2(px.x,0.0)) + samp(uv+vec2(0.0,px.y)) + samp(uv-vec2(0.0,px.y)))*0.25;
+    vec3 w = (samp(uv+vec2(px.x,0.0)*7.0) + samp(uv-vec2(px.x,0.0)*7.0) + samp(uv+vec2(0.0,px.y)*7.0) + samp(uv-vec2(0.0,px.y)*7.0))*0.25;
+    float Lc = dot(c, vec3(0.2126,0.7152,0.0722));
+    float midMask = 1.0 - abs(Lc-0.5)*1.6;
+    c += (c-b)*uSharp + (c-w)*uClarity*clamp(midMask,0.0,1.0);
+
+    // halation / glow: warm bleed from bright areas
+    if (uGlow > 0.0) {
+      vec3 g = vec3(0.0);
+      for (int i=0;i<8;i++){
+        float a = float(i)*0.7853982;
+        vec2 d = vec2(cos(a), sin(a))*px*16.0;
+        g += max(samp(uv+d)-vec3(0.62), vec3(0.0));
+      }
+      g *= 0.125;
+      c += g * uGlow * vec3(1.6, 0.8, 0.45);
+    }
+
+    c *= exp2(uExp);
+    c = max(c, vec3(0.0));
+
+    // colour
+    c = uMat * c;
+    c.r *= 1.0 + uWarm + uTint*0.5;
+    c.b *= 1.0 - uWarm + uTint*0.5;
+    c.g *= 1.0 - uTint;
+    float L = dot(c, vec3(0.2126,0.7152,0.0722));
+    c = mix(vec3(L), c, uSat);
+    if (uMono > 0.5) { float m = dot(c, uMonoMix); c = vec3(m); }
+
+    // filmic curve + black lift
+    c = vec3(tone(min(c.r,1.4)), tone(min(c.g,1.4)), tone(min(c.b,1.4)));
+    c = vec3(uFade) + c*(1.0-uFade);
+
+    // split toning
+    float L2 = dot(c, vec3(0.2126,0.7152,0.0722));
+    c += uShadowTone*(1.0-smoothstep(0.0,0.55,L2))*uSplit + uHighTone*smoothstep(0.45,1.0,L2)*uSplit;
+
+    // lens vignette
+    vec2 q = vUv-0.5; q.x *= uOut.x/uOut.y;
+    float d = length(q)/length(vec2(0.5*uOut.x/uOut.y, 0.5));
+    c *= 1.0 - uVig*pow(d, 2.6);
+
+    // grain (strongest in the mids)
+    vec2 gp = floor(gl_FragCoord.xy/(uGrainSize*rs)) + uSeed*vec2(37.0,17.0);
+    float n = hash12(gp) + hash12(gp+19.19) - 1.0;
+    float L3 = dot(c, vec3(0.2126,0.7152,0.0722));
+    float gw = 0.25 + 0.75*4.0*L3*(1.0-L3);
+    vec3 cn = vec3(hash12(gp+3.3), hash12(gp+7.7), hash12(gp+11.1)) - 0.5;
+    c += (vec3(n)*(1.0-uColorGrain) + cn*uColorGrain*1.6)*uGrain*gw*1.3;
+  } else {
+    c *= exp2(uExp);
+  }
+  gl_FragColor = vec4(clamp(c,0.0,1.0), 1.0);
+}`;
+
+const UNIFORMS = ['uTex','uCrop','uMirror','uOut','uExp','uSeed','uLook','uContrast','uPivot','uFade','uShoulder','uSat','uWarm','uTint',
+  'uGrain','uGrainSize','uColorGrain','uVig','uGlow','uSharp','uClarity','uSplit','uMono','uMonoMix','uShadowTone','uHighTone','uMat'];
+
+class FilmRenderer {
+  constructor(canvas, opts = {}) {
+    const gl = canvas.getContext('webgl', { preserveDrawingBuffer: !!opts.preserve, antialias: false, alpha: false, powerPreference: 'high-performance' })
+            || canvas.getContext('experimental-webgl', { preserveDrawingBuffer: !!opts.preserve });
+    if (!gl) throw new Error('WebGL unavailable');
+    this.gl = gl; this.canvas = canvas;
+    this.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('Shader: ' + gl.getShaderInfoLog(s)); return s; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FRAG));
+    gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('Link: ' + gl.getProgramInfoLog(pr));
+    gl.useProgram(pr); this.prog = pr;
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, 'aPos'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    this.u = {}; UNIFORMS.forEach(n => this.u[n] = gl.getUniformLocation(pr, n));
+    this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.uniform1i(this.u.uTex, 0);
+    this._tmp = null;
+  }
+  /* source: video/img/canvas/ImageBitmap with pixel size sw x sh */
+  draw(source, sw, sh, o) {
+    const gl = this.gl, u = this.u;
+    if (sw > this.maxTex || sh > this.maxTex) {                   // oversize safeguard
+      const k = this.maxTex / Math.max(sw, sh);
+      if (!this._tmp) this._tmp = document.createElement('canvas');
+      this._tmp.width = Math.floor(sw*k); this._tmp.height = Math.floor(sh*k);
+      this._tmp.getContext('2d').drawImage(source, 0, 0, this._tmp.width, this._tmp.height);
+      source = this._tmp;
+    }
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    const s = o.stock, p = s.p;
+    gl.uniform4f(u.uCrop, o.crop[0], o.crop[1], o.crop[2], o.crop[3]);
+    gl.uniform1f(u.uMirror, o.mirror ? 1 : 0);
+    gl.uniform2f(u.uOut, this.canvas.width, this.canvas.height);
+    gl.uniform1f(u.uExp, (o.ev || 0) + (o.look ? s.expBias : 0));
+    gl.uniform1f(u.uSeed, o.seed || 0);
+    gl.uniform1f(u.uLook, o.look ? 1 : 0);
+    gl.uniform1f(u.uContrast, p.contrast); gl.uniform1f(u.uPivot, p.pivot); gl.uniform1f(u.uFade, p.fade);
+    gl.uniform1f(u.uShoulder, p.shoulder); gl.uniform1f(u.uSat, p.sat); gl.uniform1f(u.uWarm, p.warm); gl.uniform1f(u.uTint, p.tint);
+    gl.uniform1f(u.uGrain, p.grain * (o.grainMul == null ? 1 : o.grainMul)); gl.uniform1f(u.uGrainSize, p.grainSize);
+    gl.uniform1f(u.uColorGrain, p.colorGrain); gl.uniform1f(u.uVig, p.vig); gl.uniform1f(u.uGlow, p.glow);
+    gl.uniform1f(u.uSharp, p.sharp); gl.uniform1f(u.uClarity, p.clarity); gl.uniform1f(u.uSplit, p.split); gl.uniform1f(u.uMono, p.mono);
+    gl.uniform3fv(u.uMonoMix, p.monoMix); gl.uniform3fv(u.uShadowTone, p.shadowTone); gl.uniform3fv(u.uHighTone, p.highTone);
+    const m = s.mat; // rows -> column-major
+    gl.uniformMatrix3fv(u.uMat, false, new Float32Array([m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2]]));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+}
+
+/* cover-crop rectangle (in source uv) for target aspect A (w/h) and digital zoom Z */
+function cropFor(sw, sh, A, Z) {
+  let cw, ch;
+  if (sw / sh > A) { ch = sh; cw = sh * A; } else { cw = sw; ch = sw / A; }
+  cw /= Z; ch /= Z;
+  return [(sw - cw) / 2 / sw, (sh - ch) / 2 / sh, cw / sw, ch / sh];
+}
+
+</script>
+<script>
+/* CANISTER — app logic */
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const FOCAL_ZOOM = { 24: 1, 35: 1.4, 50: 2 };
+const DELAYS = [['0', 'Instant', 0], ['1h', '1 hour', 3600e3], ['6h', '6 hours', 6 * 3600e3], ['24h', '24 hours', 24 * 3600e3], ['72h', '3 days', 72 * 3600e3]];
+const FRAME_OPTS = [12, 24, 36];
+
+/* ---------- settings (localStorage if available) ---------- */
+const DEFAULTS = { view: 'live', sound: true, haptics: true, wind: false, date: false, lines: true, res: 2400, border: false, focal: 24, facing: 'environment', stock: 'r100', frames: 36, delay: '0', hires: false };
+let store = null; try { store = window.localStorage; store.getItem('x'); } catch (e) { store = null; }
+let settings = { ...DEFAULTS };
+try { if (store) Object.assign(settings, JSON.parse(store.getItem('canister.settings') || '{}')); } catch (e) {}
+const saveSettings = () => { try { store && store.setItem('canister.settings', JSON.stringify(settings)); } catch (e) {} };
+
+/* ---------- IndexedDB (falls back to memory) ---------- */
+const DB = (() => {
+  let db = null; const mem = { rolls: new Map(), photos: new Map() };
+  const open = () => new Promise(res => {
+    try {
+      const rq = indexedDB.open('canister', 1);
+      rq.onupgradeneeded = () => { const d = rq.result; d.createObjectStore('rolls', { keyPath: 'id' }); d.createObjectStore('photos', { keyPath: 'id' }).createIndex('rollId', 'rollId'); };
+      rq.onsuccess = () => { db = rq.result; res(true); };
+      rq.onerror = () => res(false); rq.onblocked = () => res(false);
+    } catch (e) { res(false); }
+  });
+  const tx = (st, mode, fn) => new Promise((res, rej) => { const t = db.transaction(st, mode); const r = fn(t.objectStore(st)); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); });
+  return {
+    persistent: () => !!db,
+    init: open,
+    put: (st, v) => db ? tx(st, 'readwrite', s => s.put(v)) : (mem[st].set(v.id, v), Promise.resolve()),
+    del: (st, id) => db ? tx(st, 'readwrite', s => s.delete(id)) : (mem[st].delete(id), Promise.resolve()),
+    all: st => db ? tx(st, 'readonly', s => s.getAll()) : Promise.resolve([...mem[st].values()]),
+    get: (st, id) => db ? tx(st, 'readonly', s => s.get(id)) : Promise.resolve(mem[st].get(id)),
+    byRoll: id => db ? tx('photos', 'readonly', s => s.index('rollId').getAll(id)) : Promise.resolve([...mem.photos.values()].filter(p => p.rollId === id))
+  };
+})();
+
+/* ---------- state ---------- */
+const S = { rolls: [], roll: null, stream: null, facing: settings.facing, focal: settings.focal, ev: 0, wound: true, fallback: false, busy: false, lastThumbURL: null, cam: { w: 0, h: 0 } };
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+const stockOf = r => STOCK_BY_ID[r.stockId] || STOCKS[0];
+const curStock = () => S.roll ? stockOf(S.roll) : STOCK_BY_ID[settings.stock];
+
+/* ---------- toast / dialog ---------- */
+let toastT; function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+function ask(title, text, ok = 'OK', danger = false, cancel = 'Cancel') {
+  return new Promise(res => {
+    $('#dlgT').textContent = title; $('#dlgP').textContent = text;
+    const y = $('#dlgYes'), n = $('#dlgNo'); y.textContent = ok; y.className = danger ? 'bad' : 'ok'; n.textContent = cancel; n.style.display = cancel ? '' : 'none';
+    $('#dlg').classList.add('open');
+    const done = v => { $('#dlg').classList.remove('open'); y.onclick = n.onclick = null; res(v); };
+    y.onclick = () => done(true); n.onclick = () => done(false);
+  });
+}
+
+/* ---------- audio / haptics ---------- */
+let actx = null, noiseBuf = null;
+function audio() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); const n = actx.sampleRate * 0.1; noiseBuf = actx.createBuffer(1, n, actx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; } catch (e) { actx = null; } }
+  if (actx && actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function burst(at, gain, freq, dur = 0.045, q = 1.2) {
+  const src = actx.createBufferSource(); src.buffer = noiseBuf;
+  const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = q;
+  const g = actx.createGain(); g.gain.setValueAtTime(gain, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+  src.connect(bp); bp.connect(g); g.connect(actx.destination); src.start(at); src.stop(at + dur + 0.02);
+}
+function shutterSound() { if (!settings.sound || !audio()) return; const t = actx.currentTime; burst(t, 0.95, 2300); burst(t + 0.032, 0.65, 1400, 0.05); }
+function windSound() { if (!settings.sound || !audio()) return; const t = actx.currentTime; for (let i = 0; i < 6; i++) burst(t + i * 0.045, 0.28, 3800 + i * 150, 0.02, 3); }
+const buzz = ms => { if (settings.haptics && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
+
+/* ---------- renderers ---------- */
+let vfR = null, capR = null;
+const vf = $('#vf'), vfWrap = $('#vfWrap'), video = $('#hidden');
+const capCanvas = document.createElement('canvas');
+let vfAspect = 1.5;
+
+function aspectNow() {
+  const w = S.cam.w, h = S.cam.h; return (w && h && h > w) ? 2 / 3 : 3 / 2;
+}
+function layoutVF() {
+  const area = $('#viewfinder'); const cs = getComputedStyle(area);
+  const aw = area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ah = area.clientHeight - 6;
+  if (aw <= 0 || ah <= 0) return;
+  vfAspect = aspectNow();
+  let w = aw, h = w / vfAspect; if (h > ah) { h = ah; w = h * vfAspect; }
+  vfWrap.style.width = Math.floor(w) + 'px'; vfWrap.style.height = Math.floor(h) + 'px';
+  const long = 1000, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const k = Math.min(1, long / (Math.max(w, h) * dpr));
+  const cw = Math.max(2, Math.round(w * dpr * k)), ch = Math.max(2, Math.round(h * dpr * k));
+  if (vf.width !== cw || vf.height !== ch) { vf.width = cw; vf.height = ch; }
+}
+window.addEventListener('resize', layoutVF);
+
+let lastDraw = 0, rafId = 0;
+function loop(ts) {
+  rafId = requestAnimationFrame(loop);
+  if (!vfR || S.fallback || video.readyState < 2 || !video.videoWidth) return;
+  if (ts - lastDraw < 30) return; lastDraw = ts;
+  if (settings.view === 'blind') return;
+  const sw = video.videoWidth, sh = video.videoHeight;
+  if (sw !== S.cam.w || sh !== S.cam.h) { S.cam.w = sw; S.cam.h = sh; layoutVF(); }
+  vfR.draw(video, sw, sh, { stock: curStock(), crop: cropFor(sw, sh, vfAspect, FOCAL_ZOOM[S.focal]), mirror: S.facing === 'user', ev: S.ev, seed: Math.floor(ts / 90) % 997, look: settings.view === 'live' });
+}
+
+/* ---------- camera ---------- */
+function msg(text, btn) { $('#vfMsgText').innerHTML = text; const b = $('#vfMsgBtn'); b.style.display = btn ? '' : 'none'; if (btn) b.textContent = btn; $('#vfMsg').classList.add('show'); }
+const hideMsg = () => $('#vfMsg').classList.remove('show');
+
+async function startCamera() {
+  stopCamera();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return enterFallback('This view can’t open a live camera.');
+  try {
+    msg('Opening camera…');
+    S.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: S.facing === 'user' ? 'user' : { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } } });
+    video.srcObject = S.stream; await video.play().catch(() => {});
+    S.fallback = false; hideMsg();
+    const t0 = performance.now(); while (!video.videoWidth && performance.now() - t0 < 3000) await new Promise(r => setTimeout(r, 50));
+    S.cam.w = video.videoWidth; S.cam.h = video.videoHeight; layoutVF();
+  } catch (e) {
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    enterFallback(denied ? 'Camera access isn’t available here (blocked or not allowed).' : 'No camera found.');
+  }
+}
+function stopCamera() { if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null; } }
+function enterFallback(why) {
+  S.fallback = true; S.cam.w = 0; S.cam.h = 0; layoutVF();
+  msg(`${why}<br><br>The shutter will open your phone’s own camera instead, and the film look is applied to the photo you take.<br><br><span style="color:#8d8a82;font-size:12px">For the live viewfinder, open the app from its https address (or install it to your Home Screen) and allow the camera.</span>`, 'Try camera again');
+}
+$('#vfMsgBtn').onclick = () => startCamera();
+
+/* ---------- capture ---------- */
+function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return `'${String(d.getFullYear()).slice(2)} ${p(d.getMonth() + 1)} ${p(d.getDate())}`; }
+function canvasBlob(c, type = 'image/jpeg', q = 0.92) { return new Promise(r => c.toBlob(r, type, q)); }
+
+async function renderFinal(src, sw, sh, opts = {}) {
+  const A = opts.A || (sw >= sh ? 3 / 2 : 2 / 3);
+  const long = settings.res; const ow = A >= 1 ? long : Math.round(long * A), oh = A >= 1 ? Math.round(long / A) : long;
+  capCanvas.width = ow; capCanvas.height = oh;
+  if (!capR) capR = new FilmRenderer(capCanvas, { preserve: true });
+  const st = opts.stock || curStock();
+  capR.draw(src, sw, sh, { stock: st, crop: cropFor(sw, sh, A, opts.zoom || 1), mirror: !!opts.mirror, ev: opts.ev || 0, seed: Math.floor(Math.random() * 900), look: true });
+  const out = document.createElement('canvas'); out.width = ow; out.height = oh; const g = out.getContext('2d'); g.drawImage(capCanvas, 0, 0);
+  if (settings.date) {
+    const fs = Math.round(Math.max(ow, oh) * 0.032); g.font = `700 ${fs}px ui-monospace,Menlo,Consolas,monospace`; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+    const x = ow - fs * 1.2, y = oh - fs * 1.1; g.shadowColor = 'rgba(255,110,0,.9)'; g.shadowBlur = fs * 0.5; g.fillStyle = '#ff8a1f'; g.fillText(stamp(), x, y); g.shadowBlur = fs * 0.15; g.fillText(stamp(), x, y);
+  }
+  const blob = await canvasBlob(out);
+  const th = document.createElement('canvas'); const tk = 520 / Math.max(ow, oh); th.width = Math.round(ow * tk); th.height = Math.round(oh * tk); th.getContext('2d').drawImage(out, 0, 0, th.width, th.height);
+  return { blob, thumb: await canvasBlob(th, 'image/jpeg', 0.82), w: ow, h: oh };
+}
+
+async function commitPhoto(res) {
+  const roll = S.roll; roll.shots++;
+  const p = { id: uid(), rollId: roll.id, n: roll.shots, ts: Date.now(), blob: res.blob, thumb: res.thumb, w: res.w, h: res.h };
+  await DB.put('photos', p);
+  const full = roll.shots >= roll.frames;
+  if (full) await closeRoll(roll, true); else await DB.put('rolls', roll);
+  setLastThumb(res.thumb); updateChip();
+  if (settings.wind) { S.wound = false; $('#btnWind').classList.add('need'); }
+}
+
+async function capture() {
+  if (S.busy) return;
+  audio();
+  if (!S.roll) { toast('Load a roll of film first'); openFilm(); return; }
+  if (settings.wind && !S.wound) { windHint(); return; }
+  if (S.fallback) { $('#fileIn').value = ''; $('#fileIn').click(); return; }
+  if (!S.stream || !video.videoWidth) { toast('Camera not ready'); return; }
+  S.busy = true;
+  shutterSound(); buzz(18); $('#blink').classList.remove('go'); void $('#blink').offsetWidth; $('#blink').classList.add('go');
+  try {
+    let src = video, sw = video.videoWidth, sh = video.videoHeight, crop = FOCAL_ZOOM[S.focal];
+    if (settings.hires && 'ImageCapture' in window) {
+      try { const tr = S.stream.getVideoTracks()[0]; const blob = await new ImageCapture(tr).takePhoto(); const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' }); src = bmp; sw = bmp.width; sh = bmp.height; } catch (e) {}
+    }
+    const A = (video.videoHeight > video.videoWidth) ? 2 / 3 : 3 / 2;
+    const res = await renderFinal(src, sw, sh, { A, zoom: crop, mirror: S.facing === 'user', ev: S.ev });
+    await commitPhoto(res);
+  } catch (e) { console.error(e); toast('Capture failed: ' + (e.message || e)); }
+  S.busy = false;
+}
+
+async function bitmapFromFile(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) { return await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); }); }
+}
+$('#fileIn').addEventListener('change', async ev => {
+  const f = ev.target.files && ev.target.files[0]; if (!f || !S.roll) return;
+  S.busy = true; shutterSound(); toast('Exposing…', 1500);
+  try {
+    const bmp = await bitmapFromFile(f); const sw = bmp.width, sh = bmp.height;
+    const res = await renderFinal(bmp, sw, sh, { zoom: FOCAL_ZOOM[S.focal], ev: S.ev });
+    await commitPhoto(res);
+  } catch (e) { console.error(e); toast('Could not read that photo'); }
+  S.busy = false;
+});
+
+/* ---------- rolls ---------- */
+async function closeRoll(roll, auto) {
+  const dm = (DELAYS.find(d => d[0] === roll.delay) || DELAYS[0])[2];
+  roll.closedAt = Date.now(); roll.readyAt = roll.closedAt + dm; roll.status = dm === 0 ? 'developed' : 'developing';
+  await DB.put('rolls', roll);
+  if (S.roll && S.roll.id === roll.id) { S.roll = null; }
+  S.wound = true; $('#btnWind').classList.remove('need');
+  updateChip(); updateFilmButton(); setLastThumb();
+  toast(auto ? (dm === 0 ? 'Roll finished — developed!' : `Roll finished — rewinding. Ready in ${fmtLeft(dm)}`) : (dm === 0 ? 'Rolled up and developed' : `Sent to the lab — ready in ${fmtLeft(dm)}`), 3200);
+}
+function fmtLeft(ms) { const m = Math.max(1, Math.round(ms / 60000)); if (m < 60) return m + ' min'; const h = Math.floor(m / 60); if (h < 24) return h + ' h ' + (m % 60 ? (m % 60) + ' min' : ''); const d = Math.floor(h / 24); return d + ' d ' + (h % 24) + ' h'; }
+function checkDeveloped() {
+  let changed = false;
+  S.rolls.forEach(r => { if (r.status === 'developing' && Date.now() >= r.readyAt) { r.status = 'developed'; DB.put('rolls', r); changed = true; toast(`Your ${stockOf(r).name} ${stockOf(r).iso} roll is developed`, 3600); } });
+  if (changed) setLastThumb();
+  if (changed && $('#sheetRolls').classList.contains('open') && !openRollId) renderRolls();
+}
+async function loadRoll(stockId, frames, delay) {
+  const r = { id: uid(), stockId, frames, shots: 0, delay, createdAt: Date.now(), status: 'shooting', revealed: false };
+  await DB.put('rolls', r); S.rolls.unshift(r); S.roll = r; S.wound = true;
+  settings.stock = stockId; settings.frames = frames; settings.delay = delay; saveSettings();
+  updateChip(); updateFilmButton(); setLastThumb(null);
+}
+
+/* ---------- top chip / film button / last thumb ---------- */
+function updateChip() {
+  const r = S.roll;
+  if (!r) { $('#chipName').textContent = 'Load film'; $('#chipCount').textContent = ''; return; }
+  const s = stockOf(r); $('#chipName').textContent = `${s.name} ${s.iso}`;
+  $('#chipCount').textContent = `${String(r.shots).padStart(2, '0')}/${r.frames}`;
+  $('#shutter').toggleAttribute('disabled', false);
+}
+function updateFilmButton() {
+  const b = $('#btnFilm');
+  b.innerHTML = S.roll ? canisterSVG(stockOf(S.roll), { frames: S.roll.frames }) : '<div class="empty">LOAD<br>FILM</div>';
+}
+async function setLastThumb() {
+  const b = $('#btnLast'); if (S.lastThumbURL) { URL.revokeObjectURL(S.lastThumbURL); S.lastThumbURL = null; }
+  const dev = S.rolls.filter(r => r.status === 'developing').length;
+  const badge = dev ? `<div class="badge">${dev}</div>` : '';
+  b.innerHTML = `<div class="ph">ROLLS<br>${S.rolls.length}</div>${badge}`;
+  /* only developed film may be shown — undeveloped frames stay hidden */
+  const last = S.rolls.filter(r => r.status === 'developed' && r.shots > 0).sort((a, c) => (c.closedAt || 0) - (a.closedAt || 0))[0];
+  if (!last) return;
+  try {
+    const ps = (await DB.byRoll(last.id)).sort((a, c) => a.n - c.n); const p = ps[ps.length - 1]; if (!p) return;
+    S.lastThumbURL = URL.createObjectURL(p.thumb);
+    b.innerHTML = `<img src="${S.lastThumbURL}" alt="">${badge}`;
+  } catch (e) {}
+}
+
+/* ---------- film sheet ---------- */
+let sel = { stock: 'r100', frames: 36, delay: '0' };
+function openSheet(id) { $(id).classList.add('open'); }
+function closeSheet(el) { el.classList.remove('open'); }
+$$('.sheet').forEach(sh => $$('[data-close]', sh).forEach(b => b.addEventListener('click', () => { if (sh.id === 'sheetRolls') { openRollId = null; revokeGrid(); } closeSheet(sh); })));
+
+function openFilm() {
+  sel = { stock: settings.stock, frames: settings.frames, delay: settings.delay };
+  if (S.roll && S.roll.shots === 0) { /* fine, will be replaced silently */ }
+  renderFilm(); openSheet('#sheetFilm');
+}
+function renderFilm() {
+  const row = $('#canRow'); row.innerHTML = '';
+  STOCKS.forEach(s => {
+    const c = document.createElement('button'); c.className = 'canCard' + (s.id === sel.stock ? ' sel' : '');
+    c.innerHTML = canisterSVG(s, { frames: sel.frames }) + `<small>${s.name.toUpperCase()} ${s.iso}</small>`;
+    c.onclick = () => { sel.stock = s.id; renderFilm(); }; row.appendChild(c);
+  });
+  const s = STOCK_BY_ID[sel.stock];
+  $('#stockInfo').innerHTML = `<h3>${s.name} ${s.sub} <span style="color:var(--mute);font-weight:500;font-size:14px">ISO ${s.iso}</span></h3><p>${s.blurb}</p><div class="tags">${s.tags.map(t => `<span>${t}</span>`).join('')}</div>`;
+  $('#segFrames').innerHTML = FRAME_OPTS.map(n => `<button data-f="${n}" class="${n === sel.frames ? 'on' : ''}">${n}</button>`).join('');
+  $('#segDelay').innerHTML = DELAYS.map(d => `<button data-d="${d[0]}" class="${d[0] === sel.delay ? 'on' : ''}">${d[1]}</button>`).join('');
+  $$('#segFrames button').forEach(b => b.onclick = () => { sel.frames = +b.dataset.f; renderFilm(); });
+  $$('#segDelay button').forEach(b => b.onclick = () => { sel.delay = b.dataset.d; renderFilm(); });
+  const cur = S.roll && S.roll.shots > 0 ? S.roll : null;
+  $('#filmBanner').innerHTML = cur ? `<div class="banner">You’re mid-roll (${cur.shots} of ${cur.frames} shot). Loading new film will rewind and send this roll to the lab first.</div>` : '';
+  $('#btnRewind').style.display = cur ? '' : 'none';
+  $('#btnLoad').textContent = (S.roll && S.roll.shots === 0 && S.roll.stockId === sel.stock && S.roll.frames === sel.frames && S.roll.delay === sel.delay) ? 'KEEP THIS ROLL' : 'LOAD ROLL';
+  drawLookPreview(s);
+}
+$('#btnLoad').onclick = async () => {
+  const cur = S.roll;
+  if (cur && cur.shots === 0 && cur.stockId === sel.stock && cur.frames === sel.frames && cur.delay === sel.delay) { closeSheet($('#sheetFilm')); return; }
+  if (cur) {
+    if (cur.shots > 0) { if (!await ask('Rewind current roll?', `${cur.shots} frames will be sent to the lab and the new roll loaded.`, 'Rewind & load')) return; await closeRoll(cur, false); }
+    else { await DB.del('rolls', cur.id); S.rolls = S.rolls.filter(r => r.id !== cur.id); S.roll = null; }
+  }
+  await loadRoll(sel.stock, sel.frames, sel.delay); closeSheet($('#sheetFilm')); windSound(); toast(`${STOCK_BY_ID[sel.stock].name} ${STOCK_BY_ID[sel.stock].iso} loaded · ${sel.frames} frames`);
+};
+$('#btnRewind').onclick = async () => {
+  const cur = S.roll; if (!cur) return;
+  if (!await ask('Rewind now?', `Develop ${cur.shots} frames (${(DELAYS.find(d => d[0] === cur.delay) || DELAYS[0])[1].toLowerCase()}).`, 'Rewind')) return;
+  await closeRoll(cur, false); closeSheet($('#sheetFilm')); renderFilm();
+};
+
+/* look preview: uses the live camera frame when available, otherwise a built-in test scene */
+let sceneCanvas = null;
+function testScene() {
+  if (sceneCanvas) return sceneCanvas;
+  const c = document.createElement('canvas'); c.width = 600; c.height = 400; const g = c.getContext('2d');
+  let gr = g.createLinearGradient(0, 0, 0, 230); gr.addColorStop(0, '#4f86c6'); gr.addColorStop(.6, '#a9cbe6'); gr.addColorStop(1, '#f1ead4'); g.fillStyle = gr; g.fillRect(0, 0, 600, 260);
+  g.fillStyle = 'rgba(255,244,210,.95)'; g.beginPath(); g.arc(470, 80, 34, 0, 7); g.fill();
+  let sg = g.createRadialGradient(470, 80, 20, 470, 80, 120); sg.addColorStop(0, 'rgba(255,240,200,.55)'); sg.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = sg; g.fillRect(350, 0, 250, 220);
+  g.fillStyle = '#4c7a38'; g.beginPath(); g.moveTo(0, 230); g.quadraticCurveTo(160, 150, 330, 215); g.quadraticCurveTo(470, 170, 600, 225); g.lineTo(600, 330); g.lineTo(0, 330); g.fill();
+  g.fillStyle = '#7b9a3c'; g.beginPath(); g.moveTo(0, 270); g.quadraticCurveTo(220, 220, 420, 280); g.lineTo(600, 250); g.lineTo(600, 330); g.lineTo(0, 330); g.fill();
+  g.fillStyle = '#b3402e'; g.fillRect(70, 150, 90, 70); g.fillStyle = '#5a2b22'; g.beginPath(); g.moveTo(62, 152); g.lineTo(115, 108); g.lineTo(168, 152); g.fill();
+  g.fillStyle = '#e8c39a'; g.beginPath(); g.arc(300, 205, 26, 0, 7); g.fill(); g.fillStyle = '#d9a23a'; g.fillRect(268, 232, 64, 50);
+  g.fillStyle = '#d6482f'; g.fillRect(380, 235, 50, 46); g.fillStyle = '#2f6fb0'; g.fillRect(440, 235, 50, 46); g.fillStyle = '#e9d44a'; g.fillRect(500, 235, 50, 46);
+  for (let i = 0; i < 12; i++) { const v = Math.round(i / 11 * 255); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(i * 50, 332, 50, 68); }
+  sceneCanvas = c; return c;
+}
+let prevR = null, prevCv = null;
+function drawLookPreview(s) {
+  const box = $('#lookPrev'); box.innerHTML = '';
+  try {
+    if (!prevR) { prevCv = document.createElement('canvas'); prevR = new FilmRenderer(prevCv, { preserve: true }); }
+    const live = S.stream && video.videoWidth && !S.fallback;
+    const src = live ? video : testScene(), sw = live ? video.videoWidth : 600, sh = live ? video.videoHeight : 400;
+    prevCv.width = 360; prevCv.height = 240;
+    const mk = (look, cap) => {
+      prevR.draw(src, sw, sh, { stock: s, crop: cropFor(sw, sh, 1.5, 1), mirror: live && S.facing === 'user', ev: 0, seed: 7, look, grainMul: 0.5 });
+      const cv = document.createElement('canvas'); cv.width = 360; cv.height = 240; cv.getContext('2d').drawImage(prevCv, 0, 0);
+      const f = document.createElement('figure'); f.appendChild(cv); f.insertAdjacentHTML('beforeend', `<figcaption>${cap}</figcaption>`); box.appendChild(f);
+    };
+    mk(false, 'PLAIN'); mk(true, (s.name + ' ' + s.iso).toUpperCase());
+  } catch (e) { box.style.display = 'none'; }
+}
+
+/* ---------- rolls sheet + gallery ---------- */
+let openRollId = null, gridURLs = [], gridPhotos = [];
+$('#btnRolls').onclick = () => { openRollId = null; renderRolls(); openSheet('#sheetRolls'); };
+$('#btnLast').onclick = $('#btnRolls').onclick;
+$('#btnFilm').onclick = openFilm; $('#rollChip').onclick = openFilm;
+$('#btnSettings').onclick = () => { renderSettings(); openSheet('#sheetSettings'); };
+
+function rollStatus(r) {
+  if (r.status === 'shooting') return ['SHOOTING', 'shoot', `${r.shots} of ${r.frames} frames`];
+  if (r.status === 'developing') return ['DEVELOPING', 'dev', `Ready in ${fmtLeft(r.readyAt - Date.now())}`];
+  return ['DEVELOPED', 'done', `${r.shots} frames`];
+}
+function renderRolls() {
+  $('#rollsTitle').textContent = 'Your rolls';
+  const body = $('#rollsBody'); body.innerHTML = '';
+  if (!S.rolls.length) { body.innerHTML = '<div class="empty-state">No rolls yet.<br>Load a canister, shoot the roll, and the lab will have it back to you.</div>'; return; }
+  S.rolls.slice().sort((a, b) => b.createdAt - a.createdAt).forEach(r => {
+    const st = stockOf(r), [lab, cls, sub] = rollStatus(r);
+    const row = document.createElement('div'); row.className = 'rollRow';
+    row.innerHTML = `${canisterSVG(st, { frames: r.frames })}<div class="meta"><div class="t">${st.name} ${st.iso} · ${st.sub}</div><div class="s">${new Date(r.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })} · ${sub}</div><span class="st ${cls}">${lab}</span></div><button class="del" aria-label="Delete roll">⋯</button>`;
+    row.onclick = e => { if (e.target.closest('.del')) return; openRoll(r); };
+    $('.del', row).onclick = async () => { if (await ask('Delete this roll?', `All ${r.shots} photos on it will be removed from this device.`, 'Delete', true)) await deleteRoll(r); };
+    body.appendChild(row);
+  });
+}
+async function deleteRoll(r) {
+  const ps = await DB.byRoll(r.id); await Promise.all(ps.map(p => DB.del('photos', p.id))); await DB.del('rolls', r.id);
+  S.rolls = S.rolls.filter(x => x.id !== r.id); if (S.roll && S.roll.id === r.id) { S.roll = null; updateChip(); updateFilmButton(); }
+  renderRolls(); setLastThumb(null);
+}
+function revokeGrid() { gridURLs.forEach(u => URL.revokeObjectURL(u)); gridURLs = []; }
+function backToRolls() { openRollId = null; revokeGrid(); renderRolls(); }
+
+async function openRoll(r) {
+  if (r.status === 'shooting') { closeSheet($('#sheetRolls')); return; }
+  if (r.status === 'developing') { if (Date.now() >= r.readyAt) { r.status = 'developed'; await DB.put('rolls', r); } else { toast(`Still in the lab — ready in ${fmtLeft(r.readyAt - Date.now())}`); return; } }
+  openRollId = r.id; const st = stockOf(r);
+  $('#rollsTitle').textContent = `${st.name} ${st.iso}`;
+  const body = $('#rollsBody'); body.innerHTML = '<div class="empty-state">Loading…</div>';
+  gridPhotos = (await DB.byRoll(r.id)).sort((a, b) => a.n - b.n); revokeGrid();
+  const fresh = !r.revealed;
+  body.innerHTML = `<button class="cta alt" id="btnBack" style="margin:0 0 12px">‹ All rolls</button><div id="grid" class="${fresh ? 'reveal' : ''}"></div><button class="cta alt" id="btnSheet">Save contact sheet</button><div class="note">${gridPhotos.length} frames · shot on ${new Date(r.createdAt).toLocaleDateString()}</div>`;
+  $('#btnBack').onclick = backToRolls;
+  const grid = $('#grid');
+  if (!gridPhotos.length) grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1">Nothing on this roll.</div>';
+  gridPhotos.forEach((p, i) => {
+    const u = URL.createObjectURL(p.thumb); gridURLs.push(u);
+    const b = document.createElement('button'); b.style.setProperty('--i', i); b.innerHTML = `<img src="${u}" alt="Frame ${p.n}"><span class="n">${p.n}</span>`; b.onclick = () => openViewer(i); grid.appendChild(b);
+  });
+  $('#btnSheet').onclick = () => contactSheet(r);
+  if (fresh) { r.revealed = true; DB.put('rolls', r); }
+}
+
+async function contactSheet(r) {
+  if (!gridPhotos.length) return; const st = stockOf(r);
+  const cols = 4, cw = 360, ch = 240, pad = 22, head = 70, rows = Math.ceil(gridPhotos.length / cols);
+  const c = document.createElement('canvas'); c.width = cols * (cw + pad) + pad; c.height = head + rows * (ch + pad + 18) + pad; const g = c.getContext('2d');
+  g.fillStyle = '#0c0c0d'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#ff8a1f'; g.font = '700 26px ui-monospace,Menlo,monospace'; g.fillText(`${st.name.toUpperCase()} ${st.iso}  ·  ${st.sub.toUpperCase()}  ·  ${new Date(r.createdAt).toLocaleDateString()}`, pad, 44);
+  for (let i = 0; i < gridPhotos.length; i++) {
+    const bmp = await createImageBitmap(gridPhotos[i].thumb); const x = pad + (i % cols) * (cw + pad), y = head + Math.floor(i / cols) * (ch + pad + 18);
+    const k = Math.min(cw / bmp.width, ch / bmp.height); const w = bmp.width * k, h = bmp.height * k;
+    g.drawImage(bmp, x + (cw - w) / 2, y + (ch - h) / 2, w, h);
+    g.fillStyle = '#ff8a1f'; g.font = '600 15px ui-monospace,Menlo,monospace'; g.fillText(`▶ ${i + 1}   ${st.name.toUpperCase()}`, x, y + ch + 18);
+  }
+  await saveBlob(await canvasBlob(c), `canister-${st.id}-contact-sheet.jpg`);
+}
+
+/* ---------- viewer ---------- */
+let vIdx = 0, vURLs = [];
+function openViewer(i) {
+  const track = $('#vTrack'); track.innerHTML = ''; vURLs.forEach(u => URL.revokeObjectURL(u)); vURLs = [];
+  gridPhotos.forEach(p => { const u = URL.createObjectURL(p.blob); vURLs.push(u); const s = document.createElement('div'); s.className = 'slide'; s.innerHTML = `<img src="${u}" alt="Frame ${p.n}">`; track.appendChild(s); });
+  $('#viewer').classList.add('open'); vIdx = i; track.scrollLeft = i * track.clientWidth; updateV();
+}
+function updateV() { $('#vCount').textContent = gridPhotos.length ? `${vIdx + 1} / ${gridPhotos.length}` : ''; }
+$('#vTrack').addEventListener('scroll', () => { const t = $('#vTrack'); const i = Math.round(t.scrollLeft / t.clientWidth); if (i !== vIdx) { vIdx = i; updateV(); } }, { passive: true });
+$('#vClose').onclick = () => { $('#viewer').classList.remove('open'); vURLs.forEach(u => URL.revokeObjectURL(u)); vURLs = []; $('#vTrack').innerHTML = ''; };
+async function saveBlob(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$('#vSave').onclick = async () => { const p = gridPhotos[vIdx]; if (!p) return; const r = S.rolls.find(x => x.id === p.rollId); await saveBlob(p.blob, `canister-${r ? r.stockId : 'film'}-${String(p.n).padStart(2, '0')}.jpg`); };
+$('#vBorder').onclick = async () => { const p = gridPhotos[vIdx]; if (!p) return; const r = S.rolls.find(x => x.id === p.rollId); const out = await withBorder(p, r); await saveBlob(out, `canister-${r ? r.stockId : 'film'}-${String(p.n).padStart(2, '0')}-border.jpg`); };
+$('#vDel').onclick = async () => {
+  const p = gridPhotos[vIdx]; if (!p) return;
+  if (!await ask('Delete this photo?', 'This can’t be undone.', 'Delete', true)) return;
+  await DB.del('photos', p.id); gridPhotos.splice(vIdx, 1);
+  const r = S.rolls.find(x => x.id === p.rollId); if (r) { /* keep shots count as exposed frames */ }
+  if (!gridPhotos.length) { $('#vClose').onclick(); if (openRollId) openRoll(S.rolls.find(x => x.id === openRollId)); return; }
+  vIdx = Math.min(vIdx, gridPhotos.length - 1); openViewer(vIdx); if (openRollId) openRoll(S.rolls.find(x => x.id === openRollId)).catch(() => {});
+};
+async function withBorder(p, r) {
+  const bmp = await createImageBitmap(p.blob); const st = r ? stockOf(r) : STOCKS[0];
+  const long = Math.max(bmp.width, bmp.height), b = Math.round(long * 0.045), foot = Math.round(long * 0.05);
+  const c = document.createElement('canvas'); c.width = bmp.width + b * 2; c.height = bmp.height + b + foot; const g = c.getContext('2d');
+  g.fillStyle = '#0b0a09'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, b, b);
+  const fs = Math.round(foot * 0.42); g.font = `600 ${fs}px ui-monospace,Menlo,monospace`; g.fillStyle = '#ff8a1f'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(255,120,0,.55)'; g.shadowBlur = fs * 0.4;
+  const y = b + bmp.height + foot * 0.55; g.textAlign = 'left'; g.fillText(`▶ ${p.n}   ${st.name.toUpperCase()} ${st.iso}`, b, y);
+  g.textAlign = 'right'; g.fillText(`${p.n}A ◀`, c.width - b, y);
+  return await canvasBlob(c);
+}
+
+/* ---------- settings sheet ---------- */
+function renderSettings() {
+  const body = $('#setBody');
+  const sw = (key, title, desc) => `<div class="row"><div class="l"><b>${title}</b><span>${desc}</span></div><button class="sw ${settings[key] ? 'on' : ''}" data-k="${key}" aria-label="${title}"></button></div>`;
+  const seg = (key, title, desc, opts) => `<div class="row"><div class="l"><b>${title}</b><span>${desc}</span></div><div class="seg">${opts.map(o => `<button data-sk="${key}" data-v="${o[0]}" class="${String(settings[key]) === String(o[0]) ? 'on' : ''}">${o[1]}</button>`).join('')}</div></div>`;
+  body.innerHTML =
+    seg('view', 'Viewfinder', 'Live shows the film look as you shoot. Plain shows the raw camera. Blind goes dark — you just trust the light.', [['live', 'Live'], ['plain', 'Plain'], ['blind', 'Blind']]) +
+    seg('res', 'Photo size', 'Long edge in pixels. Larger files take longer to process.', [[1600, '1600'], [2400, '2400'], [3200, '3200']]) +
+    sw('wind', 'Manual wind lever', 'Wind on between every frame, like a real rangefinder.') +
+    sw('date', 'Date stamp', 'Burn an amber LED date into the corner of each frame.') +
+    sw('lines', 'Frame lines', 'Bright-line corners and the centre focusing patch.') +
+    sw('sound', 'Shutter sound', 'A soft cloth-shutter click.') +
+    sw('haptics', 'Haptics', 'A small tap on the shutter (Android).') +
+    ('ImageCapture' in window ? sw('hires', 'Full-sensor capture', 'Uses the camera’s full-resolution still instead of a video frame. Android Chrome only; can be slower.') : '') +
+    `<div class="row"><div class="l"><b>Storage</b><span>${DB.persistent() ? 'Photos are stored privately on this device only. Nothing is uploaded.' : 'Storage is unavailable here, so photos only last until you close this page.'}</span></div></div>` +
+    `<button class="cta alt" id="btnWipe" style="color:#ff8f7a">Delete all rolls &amp; photos</button>` +
+    `<div class="note" style="text-align:center;margin-top:18px">CANISTER · 35mm rangefinder-style film camera<br>An independent app; not affiliated with any camera maker.</div>`;
+  $$('.sw', body).forEach(b => b.onclick = () => { const k = b.dataset.k; settings[k] = !settings[k]; saveSettings(); b.classList.toggle('on', settings[k]); applySettings(); if (k === 'sound' && settings.sound) shutterSound(); });
+  $$('[data-sk]', body).forEach(b => b.onclick = () => { const k = b.dataset.sk, v = b.dataset.v; settings[k] = (k === 'res') ? +v : v; saveSettings(); renderSettings(); applySettings(); });
+  $('#btnWipe').onclick = async () => {
+    if (!await ask('Delete everything?', 'Every roll and photo stored in the app will be removed.', 'Delete all', true)) return;
+    for (const r of [...S.rolls]) { const ps = await DB.byRoll(r.id); await Promise.all(ps.map(p => DB.del('photos', p.id))); await DB.del('rolls', r.id); }
+    S.rolls = []; S.roll = null; updateChip(); updateFilmButton(); setLastThumb(null); toast('All rolls deleted');
+  };
+}
+function applySettings() {
+  $('#frameLines').style.display = settings.lines ? '' : 'none';
+  $('#blindShade').classList.toggle('show', settings.view === 'blind');
+  $('#btnWind').classList.toggle('show', !!settings.wind);
+  if (!settings.wind) { S.wound = true; $('#btnWind').classList.remove('need'); }
+  else if (!S.wound) $('#btnWind').classList.add('need');
+}
+
+/* ---------- controls ---------- */
+$('#shutter').addEventListener('click', capture);
+function windHint() { const b = $('#btnWind'); b.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-18deg)' }, { transform: 'rotate(0)' }], { duration: 300 }); toast('Wind on first'); }
+$('#btnWind').onclick = () => { if (S.wound) return; S.wound = true; $('#btnWind').classList.remove('need'); const sv = $('#btnWind svg'); sv.style.transform = 'rotate(360deg)'; setTimeout(() => { sv.style.transition = 'none'; sv.style.transform = ''; void sv.getBoundingClientRect(); sv.style.transition = ''; }, 280); windSound(); buzz(10); };
+$$('[data-focal]').forEach(b => b.onclick = () => { S.focal = +b.dataset.focal; settings.focal = S.focal; saveSettings(); $$('[data-focal]').forEach(x => x.classList.toggle('on', x === b)); });
+$('#btnFlip').onclick = async () => { S.facing = S.facing === 'user' ? 'environment' : 'user'; settings.facing = S.facing; saveSettings(); await startCamera(); };
+
+/* EV: drag horizontally on the viewfinder */
+function evLabel() { const e = $('#evRead'); e.textContent = 'EV ' + (S.ev >= 0 ? '+' : '') + S.ev.toFixed(1); e.classList.toggle('on', Math.abs(S.ev) > 0.01); }
+function drawEvBar() {
+  const bar = $('#evBar'); let h = ''; for (let i = -6; i <= 6; i++) { const on = Math.round(S.ev * 3) === i; h += `<i class="${i % 3 === 0 ? 'm' : ''} ${on ? 'on' : ''}"></i>`; } bar.innerHTML = h + `<b>${(S.ev >= 0 ? '+' : '') + S.ev.toFixed(1)}</b>`;
+}
+let evT; function showEv() { drawEvBar(); $('#evBar').classList.add('show'); clearTimeout(evT); evT = setTimeout(() => $('#evBar').classList.remove('show'), 1100); evLabel(); }
+(() => {
+  let sx = 0, base = 0, drag = false, moved = false, lastTap = 0;
+  vfWrap.addEventListener('pointerdown', e => { drag = true; moved = false; sx = e.clientX; base = S.ev; vfWrap.setPointerCapture(e.pointerId); });
+  vfWrap.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - sx; if (Math.abs(dx) > 6) moved = true; if (!moved) return; S.ev = Math.max(-2, Math.min(2, Math.round((base + dx / 70) * 3) / 3)); showEv(); });
+  vfWrap.addEventListener('pointerup', () => { drag = false; if (!moved) { const t = Date.now(); if (t - lastTap < 320) { S.ev = 0; showEv(); } lastTap = t; } });
+  $('#evRead').onclick = () => { S.ev = 0; showEv(); };
+})();
+
+/* ---------- init ---------- */
+async function init() {
+  applySettings(); evLabel();
+  $$('[data-focal]').forEach(x => x.classList.toggle('on', +x.dataset.focal === S.focal));
+  try { vfR = new FilmRenderer(vf); } catch (e) { msg('This browser can’t run the film engine (WebGL is required).'); }
+  layoutVF();
+  await DB.init();
+  S.rolls = (await DB.all('rolls')).sort((a, b) => b.createdAt - a.createdAt);
+  S.roll = S.rolls.find(r => r.status === 'shooting') || null;
+  checkDeveloped(); setInterval(checkDeveloped, 30000);
+  updateChip(); updateFilmButton(); setLastThumb(null);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else if (!S.fallback) startCamera(); });
+  rafId = requestAnimationFrame(loop);
+  await startCamera();
+  if (!S.roll) setTimeout(() => { if (!$('.sheet.open')) toast('Tap the canister to load your first roll', 3200); }, 900);
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+  window.__canister = { S, settings, DB, capture, loadRoll, renderFinal }; // handy for debugging
+}
+init();
+})();
+
+</script>
+</body>
+</html>
